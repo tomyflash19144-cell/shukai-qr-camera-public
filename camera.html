@@ -1,0 +1,158 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>集会QR受付システム - カメラ</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      padding: 15px;
+      margin: 0;
+      background: #f5f5f5;
+    }
+    h2 { color: #333; }
+    #reader {
+      width: 100%;
+      max-width: 500px;
+      margin: 15px auto;
+    }
+    #message {
+      margin: 15px auto;
+      padding: 12px;
+      background: white;
+      border-radius: 8px;
+      max-width: 500px;
+      overflow-wrap: anywhere;
+    }
+    button {
+      padding: 12px 24px;
+      font-size: 16px;
+      border: 0;
+      border-radius: 6px;
+      background: #1976d2;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <h2>集会QR受付システム</h2>
+  <p>会員QRコードをカメラにかざしてください。</p>
+
+  <div id="reader"></div>
+  <div id="message">カメラを準備しています。</div>
+  <button id="startButton" onclick="startCamera()">カメラを起動</button>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const returnOrigin = params.get('returnOrigin');
+
+    let scanner = null;
+    let locked = false;
+    let started = false;
+
+    function validateReturnOrigin() {
+      if (!returnOrigin) return false;
+
+      try {
+        const url = new URL(returnOrigin);
+
+        return url.protocol === 'https:' &&
+          (url.hostname === 'script.google.com' ||
+           url.hostname.endsWith('.googleusercontent.com'));
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showMessage(message) {
+      document.getElementById('message').textContent = message;
+    }
+
+    async function startCamera() {
+      if (started) return;
+
+      if (!validateReturnOrigin()) {
+        showMessage('接続先を確認できません。受付画面から開き直してください。');
+        return;
+      }
+
+      try {
+        scanner = new Html5Qrcode('reader');
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1.0
+          },
+          onScanSuccess,
+          () => {}
+        );
+
+        started = true;
+        document.getElementById('startButton').style.display = 'none';
+        showMessage('カメラ起動中です。QRコードを読み取ってください。');
+
+      } catch (error) {
+        showMessage('カメラ起動エラー：' + error);
+      }
+    }
+
+    function onScanSuccess(decodedText) {
+      if (locked) return;
+
+      const memberId = String(decodedText || '').trim();
+      if (!memberId) return;
+
+      locked = true;
+      showMessage('読み取りました。受付結果を確認しています。');
+
+      if (!window.opener || window.opener.closed) {
+        showMessage('受付画面との接続が切れています。受付画面から開き直してください。');
+        return;
+      }
+
+      window.opener.postMessage(
+        {
+          type: 'SHUKAI_QR_SCANNED',
+          memberId: memberId
+        },
+        returnOrigin
+      );
+    }
+
+    window.addEventListener('message', function(event) {
+      if (event.origin !== returnOrigin) return;
+      if (event.source !== window.opener) return;
+
+      const data = event.data;
+      if (!data || data.type !== 'SHUKAI_SCAN_ACK') return;
+
+      showMessage(data.message || '受付結果を受信しました。');
+
+      setTimeout(function() {
+        locked = false;
+        showMessage('次のQRコードを読み取れます。');
+      }, 2000);
+    });
+
+    window.addEventListener('pagehide', function() {
+      if (scanner && started) {
+        scanner.stop().catch(() => {});
+      }
+    });
+
+    if (!validateReturnOrigin()) {
+      showMessage('受付画面から開いてください。');
+      document.getElementById('startButton').disabled = true;
+    } else {
+      showMessage('「カメラを起動」を押してください。');
+    }
+  </script>
+</body>
+</html>
