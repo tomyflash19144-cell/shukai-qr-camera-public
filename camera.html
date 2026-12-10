@@ -114,21 +114,36 @@
       }
     }
 
-       function playBeep() {
+       
+    function playBeep(type) {
       if (!window.audioContext) return;
 
-      const oscillator = window.audioContext.createOscillator();
-      const gain = window.audioContext.createGain();
+      const ctx = window.audioContext;
 
-      oscillator.frequency.value = 880;
-      gain.gain.value = 0.5;
+      const patterns = {
+        success: [880],
+        duplicate: [880, 880],
+        error: [220]
+      };
 
-      oscillator.connect(gain);
-      gain.connect(window.audioContext.destination);
+      const frequencies = patterns[type] || patterns.success;
 
-      oscillator.start();
-      oscillator.stop(window.audioContext.currentTime + 0.15);
+      frequencies.forEach((frequency, index) => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const startTime = ctx.currentTime + index * 0.22;
+
+        oscillator.frequency.value = frequency;
+        gain.gain.value = 0.5;
+
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+
+        oscillator.start(startTime);
+        oscillator.stop(startTime + 0.15);
+      });
     }
+
     
     function onScanSuccess(decodedText) {
       if (locked) return;
@@ -137,7 +152,7 @@
       if (!memberId) return;
 
       locked = true;
-      playBeep();
+    
       showMessage('読み取りました。受付結果を確認しています。');
 
       if (!window.opener || window.opener.closed) {
@@ -160,7 +175,7 @@
 
       const data = event.data;
       if (!data || data.type !== 'SHUKAI_SCAN_ACK') return;
-
+playBeep(data.status);
       showMessage(data.message || '受付結果を受信しました。');
 
       setTimeout(function() {
