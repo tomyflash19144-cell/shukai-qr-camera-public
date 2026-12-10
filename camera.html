@@ -74,7 +74,18 @@
 
     async function startCamera() {
       if (started) return;
-
+      // 音声再生の準備
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          window.audioContext = new AudioContextClass();
+          if (window.audioContext.state === 'suspended') {
+            await window.audioContext.resume();
+          }
+        }
+      } catch (e) {
+        console.log('音声準備エラー:', e);
+      }
       if (!validateReturnOrigin()) {
         showMessage('接続先を確認できません。受付画面から開き直してください。');
         return;
@@ -103,6 +114,22 @@
       }
     }
 
+       function playBeep() {
+      if (!window.audioContext) return;
+
+      const oscillator = window.audioContext.createOscillator();
+      const gain = window.audioContext.createGain();
+
+      oscillator.frequency.value = 880;
+      gain.gain.value = 0.5;
+
+      oscillator.connect(gain);
+      gain.connect(window.audioContext.destination);
+
+      oscillator.start();
+      oscillator.stop(window.audioContext.currentTime + 0.15);
+    }
+    
     function onScanSuccess(decodedText) {
       if (locked) return;
 
@@ -110,6 +137,7 @@
       if (!memberId) return;
 
       locked = true;
+      playBeep();
       showMessage('読み取りました。受付結果を確認しています。');
 
       if (!window.opener || window.opener.closed) {
