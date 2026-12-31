@@ -134,7 +134,7 @@
         const startTime = ctx.currentTime + index * 0.22;
 
         oscillator.frequency.value = frequency;
-        gain.gain.value = 0.5;
+        gain.gain.value = 1.0;
 
         oscillator.connect(gain);
         gain.connect(ctx.destination);
